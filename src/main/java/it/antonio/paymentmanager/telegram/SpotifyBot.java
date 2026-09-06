@@ -185,9 +185,20 @@ public class SpotifyBot extends TelegramLongPollingBot {
         message.setChatId(String.valueOf(chatId));
         message.setText(text);
         message.setParseMode("Markdown");
+
         try {
             execute(message);
         } catch (TelegramApiException e) {
+            if (e.getMessage() != null && e.getMessage().contains("can't parse entities")) {
+                logger.warn("Parsing Markdown fallito per chat {}. Tento l'invio come testo semplice.", chatId);
+                try {
+                    message.setParseMode(null);
+                    execute(message);
+                    return;
+                } catch (TelegramApiException ex) {
+                    logger.error("Errore anche durante l'invio in testo semplice", ex);
+                }
+            }
             logger.error("Errore nell'invio del messaggio", e);
         }
     }

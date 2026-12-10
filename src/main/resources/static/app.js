@@ -419,11 +419,17 @@ async function enableWebPush() {
 }
 
 // --- Caricamento dati ---
+let isRefreshing = false;
+
 async function refreshAll() {
     if (!state.token) {
         renderLoginView();
         return;
     }
+    if (isRefreshing) {
+        return;
+    }
+    isRefreshing = true;
     try {
         state.me = await apiFetch('/api/me');
         if (state.me.admin) {
@@ -438,6 +444,8 @@ async function refreshAll() {
         if (!state.token) {
             renderLoginView();
         }
+    } finally {
+        isRefreshing = false;
     }
 }
 
@@ -791,7 +799,18 @@ $('section-admin').addEventListener('click', async (e) => {
 // --- Bootstrap ---
 if ('serviceWorker' in navigator) {
     navigator.serviceWorker.register('/sw.js').catch(() => {});
+    navigator.serviceWorker.addEventListener('message', (event) => {
+        if (event.data && event.data.type === 'PUSH_RECEIVED' && state.token) {
+            refreshAll();
+        }
+    });
 }
+
+document.addEventListener('visibilitychange', () => {
+    if (document.visibilityState === 'visible' && state.token) {
+        refreshAll();
+    }
+});
 
 state.token = localStorage.getItem(TOKEN_STORAGE_KEY);
 refreshAll();

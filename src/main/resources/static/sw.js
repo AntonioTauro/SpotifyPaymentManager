@@ -22,12 +22,19 @@ self.addEventListener('push', (event) => {
     }
 
     event.waitUntil(
-        self.registration.showNotification(data.title, {
-            body: data.body,
-            icon: '/icon-192.png',
-            badge: '/icon-192.png',
-            data: { url: data.url || '/' }
-        })
+        Promise.all([
+            self.registration.showNotification(data.title, {
+                body: data.body,
+                icon: '/icon-192.png',
+                badge: '/icon-192.png',
+                data: { url: data.url || '/' }
+            }),
+            self.clients.matchAll({ type: 'window', includeUncontrolled: true }).then((clientList) => {
+                for (const client of clientList) {
+                    client.postMessage({ type: 'PUSH_RECEIVED' });
+                }
+            })
+        ])
     );
 });
 
@@ -39,6 +46,7 @@ self.addEventListener('notificationclick', (event) => {
         self.clients.matchAll({ type: 'window', includeUncontrolled: true }).then((clientList) => {
             for (const client of clientList) {
                 if ('focus' in client) {
+                    client.postMessage({ type: 'PUSH_RECEIVED' });
                     return client.focus();
                 }
             }

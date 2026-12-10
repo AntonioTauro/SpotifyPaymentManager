@@ -203,4 +203,44 @@ class PaymentFlowIntegrationTest {
 
         assertThat(friendRepository.findById(luca.getId())).isEmpty();
     }
+
+    @Test
+    void blocksSecondPendingPaymentRequestUntilResolved() throws Exception {
+        Friend admin = friendRepository.findByAdminTrue().get(0);
+        Friend giulia = friendService.createFriend("Giulia", null, new BigDecimal("-7.00"), "5678");
+
+        // 1. Prima richiesta -> 200 OK
+        mockMvc.perform(post("/api/me/payment-requests")
+                        .header("X-Access-Token", giulia.getAccessToken())
+                        .contentType(MediaType.APPLICATION_JSON)
+                        .content("{\"amount\": 3.50}"))
+                .andExpect(status().isOk())
+                .andExpect(jsonPath("$.status").value("PENDING"));
+
+        // 2. Seconda richiesta mentre la prima è ancora PENDING -> 409 Conflict
+        mockMvc.perform(post("/api/me/payment-requests")
+                        .header("X-Access-Token", giulia.getAccessToken())
+                        .contentType(MediaType.APPLICATION_JSON)
+                        .content("{\"amount\": 3.50}"))
+                .andExpect(status().isConflict())
+                .andExpect(jsonPath("$.error").value("Hai già una richiesta di pagamento in attesa di conferma da Antonio."));
+
+        assertThat(paymentRequestService.getPendingRequestsForFriend(giulia.getId())).hasSize(1);
+
+        // 3. Dopo il rifiuto (o approvazione) della prima richiesta, l'utente può inviarne una nuova -> 200 OK
+        Long firstRequestId = paymentRequestService.getPendingRequestsForFriend(giulia.getId()).get(0).getId();
+        mockMvc.perform(post("/api/admin/payment-requests/" + firstRequestId + "/reject")
+                        .header("X-Access-Token", admin.getAccessToken()))
+                .andExpect(status().isOk())
+                .andExpect(jsonPath("$.status").value("REJECTED"));
+
+        mockMvc.perform(post("/api/me/payment-requests")
+                        .header("X-Access-Token", giulia.getAccessToken())
+                        .contentType(MediaType.APPLICATION_JSON)
+                        .content("{\"amount\": 7.00}"))
+                .andExpect(status().isOk())
+                .andExpect(jsonPath("$.status").value("PENDING"));
+
+        assertThat(paymentRequestService.getPendingRequestsForFriend(giulia.getId())).hasSize(1);
+    }
 }

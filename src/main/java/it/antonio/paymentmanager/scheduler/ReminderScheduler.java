@@ -1,7 +1,7 @@
 package it.antonio.paymentmanager.scheduler;
 
 import it.antonio.paymentmanager.entity.Friend;
-import it.antonio.paymentmanager.repository.FriendRepository;
+import it.antonio.paymentmanager.service.FriendService;
 import it.antonio.paymentmanager.service.NotificationService;
 import lombok.RequiredArgsConstructor;
 import org.slf4j.Logger;
@@ -22,7 +22,7 @@ public class ReminderScheduler {
     private static final Logger logger = LoggerFactory.getLogger(ReminderScheduler.class);
     private static final ZoneId ROME_ZONE = ZoneId.of("Europe/Rome");
 
-    private final FriendRepository friendRepository;
+    private final FriendService friendService;
     private final NotificationService notificationService;
 
     @Value("${app.spotify.monthly-fee}")
@@ -32,7 +32,7 @@ public class ReminderScheduler {
     public void processReminders() {
         logger.info("Processing daily scanning for reminders...");
         // Include anche gli utenti active = false che devono ancora saldare un debito
-        List<Friend> friendsToRemind = friendRepository.findByBalanceLessThan(BigDecimal.ZERO);
+        List<Friend> friendsToRemind = friendService.getDebtors();
         DayOfWeek today = LocalDate.now(ROME_ZONE).getDayOfWeek();
 
         BigDecimal criticalThreshold = monthlyFee.multiply(BigDecimal.valueOf(-4));

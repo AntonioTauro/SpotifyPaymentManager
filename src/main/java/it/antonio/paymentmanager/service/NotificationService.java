@@ -1,9 +1,7 @@
 package it.antonio.paymentmanager.service;
 
 import it.antonio.paymentmanager.entity.Friend;
-import it.antonio.paymentmanager.repository.FriendRepository;
 import lombok.RequiredArgsConstructor;
-import lombok.extern.slf4j.Slf4j;
 import org.springframework.beans.factory.ObjectProvider;
 import org.springframework.stereotype.Service;
 
@@ -12,11 +10,10 @@ import java.util.List;
 
 @Service
 @RequiredArgsConstructor
-@Slf4j
 public class NotificationService {
 
     private final WebPushService webPushService;
-    private final FriendRepository friendRepository;
+    private final FriendService friendService;
     private final ObjectProvider<TelegramNotifier> telegramNotifierProvider;
 
     public void notifyFriend(Friend friend, String title, String message) {
@@ -36,7 +33,7 @@ public class NotificationService {
     }
 
     public void notifyAdminsNewPaymentRequest(Long requestId, Friend friend, BigDecimal amount) {
-        List<Friend> admins = friendRepository.findByAdminTrue();
+        List<Friend> admins = friendService.getAdmins();
         String title = "Richiesta pagamento da " + friend.getName();
         String body = friend.getName() + " ha dichiarato un pagamento di " + amount + "€. Apri l'app per confermare.";
 

@@ -26,7 +26,12 @@ public class PaymentRequestService {
         if (amount == null || amount.compareTo(BigDecimal.ZERO) <= 0) {
             throw new IllegalArgumentException("L'importo deve essere maggiore di zero");
         }
-        Friend friend = friendService.getById(friendId);
+        Friend friend = friendService.getByIdForUpdate(friendId);
+
+        if (paymentRequestRepository.countByFriendIdAndStatus(friendId, PaymentRequestStatus.PENDING) > 0) {
+            throw new IllegalStateException("Hai già una richiesta di pagamento in attesa di conferma da Antonio.");
+        }
+
         PaymentRequest request = PaymentRequest.builder()
                 .friend(friend)
                 .amount(amount)
@@ -93,5 +98,10 @@ public class PaymentRequestService {
     @Transactional(readOnly = true)
     public List<PaymentRequest> getPendingRequestsForFriend(Long friendId) {
         return paymentRequestRepository.findByFriendIdAndStatusOrderByCreatedAtDesc(friendId, PaymentRequestStatus.PENDING);
+    }
+
+    @Transactional
+    public void deleteByFriendId(Long friendId) {
+        paymentRequestRepository.deleteByFriendId(friendId);
     }
 }

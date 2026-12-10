@@ -4,10 +4,7 @@ import it.antonio.paymentmanager.entity.Friend;
 import it.antonio.paymentmanager.entity.Transaction;
 import it.antonio.paymentmanager.entity.TransactionType;
 import it.antonio.paymentmanager.repository.FriendRepository;
-import it.antonio.paymentmanager.repository.PaymentRequestRepository;
-import it.antonio.paymentmanager.repository.PushSubscriptionRepository;
-import it.antonio.paymentmanager.repository.TransactionRepository;
-import lombok.RequiredArgsConstructor;
+import org.springframework.context.annotation.Lazy;
 import org.springframework.stereotype.Service;
 import org.springframework.transaction.annotation.Transactional;
 
@@ -20,16 +17,26 @@ import java.util.List;
 import java.util.Optional;
 
 @Service
-@RequiredArgsConstructor
 public class FriendService {
 
     private static final ZoneId ROME_ZONE = ZoneId.of("Europe/Rome");
     private static final int BILLING_DAY = 6;
 
     private final FriendRepository friendRepository;
-    private final TransactionRepository transactionRepository;
-    private final PaymentRequestRepository paymentRequestRepository;
-    private final PushSubscriptionRepository pushSubscriptionRepository;
+    private final TransactionService transactionService;
+    private final WebPushService webPushService;
+    private final PaymentRequestService paymentRequestService;
+
+    public FriendService(
+            FriendRepository friendRepository,
+            TransactionService transactionService,
+            WebPushService webPushService,
+            @Lazy PaymentRequestService paymentRequestService) {
+        this.friendRepository = friendRepository;
+        this.transactionService = transactionService;
+        this.webPushService = webPushService;
+        this.paymentRequestService = paymentRequestService;
+    }
 
     @Transactional(readOnly = true)
     public List<Friend> getAllFriends() {
@@ -39,6 +46,16 @@ public class FriendService {
     @Transactional(readOnly = true)
     public List<Friend> getActiveFriends() {
         return friendRepository.findByActiveTrue();
+    }
+
+    @Transactional(readOnly = true)
+    public List<Friend> getAdmins() {
+        return friendRepository.findByAdminTrue();
+    }
+
+    @Transactional(readOnly = true)
+    public List<Friend> getDebtors() {
+        return friendRepository.findByBalanceLessThan(BigDecimal.ZERO);
     }
 
     @Transactional(readOnly = true)
@@ -61,6 +78,70 @@ public class FriendService {
     public Friend getById(Long id) {
         return friendRepository.findById(id)
                 .orElseThrow(() -> new IllegalArgumentException("Utente non trovato nel database"));
+    }
+
+    @Transactional
+    public Friend getByIdForUpdate(Long id) {
+        return friendRepository.findByIdForUpdate(id)
+                .orElseThrow(() -> new IllegalArgumentException("Utente non trovato nel database"));
+    }
+
+    @Transactional
+    public Friend addToBalance(Friend friend, BigDecimal delta) {
+        friend.setBalance(friend.getBalance().add(delta));
+        return friendRepository.save(friend);
+    }
+
+    @Transactional
+    public Friend chargeMonthlyFee(Friend friend, BigDecimal fee, String month) {
+        friend.setBalance(friend.getBalance().subtract(fee));
+        friend.setLastChargedMonth(month);
+        return friendRepository.save(friend);
+    }
+
+    @Transactional
+    public Friend resolveOrCreateAdmin(String adminName, String adminPassword, Long adminTelegramId) {
+        List<Friend> admins = friendRepository.findByAdminTrue();
+        if (!admins.isEmpty()) {
+            Friend existing = admins.get(0);
+            boolean changed = false;
+            if (existing.getPasswordHash() == null || existing.getPasswordHash().isBlank()) {
+                existing.setPasswordHash(PasswordHasher.hash(adminPassword));
+                changed = true;
+            }
+            if ("Antonio (Admin)".equals(existing.getName())) {
+                existing.setName(adminName);
+                changed = true;
+            }
+            return changed ? friendRepository.save(existing) : existing;
+        }
+
+        if (adminTelegramId != null && adminTelegramId > 0) {
+            Optional<Friend> existingByTelegram = friendRepository.findByTelegramUserId(adminTelegramId);
+            if (existingByTelegram.isPresent()) {
+                Friend existing = existingByTelegram.get();
+                existing.setAdmin(true);
+                if (existing.getAccessToken() == null || existing.getAccessToken().isBlank()) {
+                    existing.setAccessToken(TokenGenerator.generateAccessToken());
+                }
+                if (existing.getPasswordHash() == null || existing.getPasswordHash().isBlank()) {
+                    existing.setPasswordHash(PasswordHasher.hash(adminPassword));
+                }
+                return friendRepository.save(existing);
+            }
+        }
+
+        Friend admin = Friend.builder()
+                .name(adminName)
+                .telegramUserId(adminTelegramId != null && adminTelegramId > 0 ? adminTelegramId : null)
+                .accessToken(TokenGenerator.generateAccessToken())
+                .passwordHash(PasswordHasher.hash(adminPassword))
+                .balance(BigDecimal.ZERO)
+                .active(true)
+                .admin(true)
+                .build();
+
+        return friendRepository.save(admin);
     }
 
     @Transactional(readOnly = true)
@@ -120,13 +201,7 @@ public class FriendService {
         Friend saved = friendRepository.save(friend);
 
         if (balance.compareTo(BigDecimal.ZERO) != 0) {
-            Transaction tx = Transaction.builder()
-                    .friend(saved)
-                    .amount(balance)
-                    .date(LocalDateTime.now())
-                    .type(TransactionType.ADJUSTMENT)
-                    .build();
-            transactionRepository.save(tx);
+            transactionService.recordTransaction(saved, balance, TransactionType.ADJUSTMENT, LocalDateTime.now());
         }
 
         return saved;
@@ -166,9 +241,9 @@ public class FriendService {
         if (friend.isAdmin()) {
             throw new IllegalArgumentException("Non puoi eliminare l'account amministratore");
         }
-        pushSubscriptionRepository.deleteByFriendId(friendId);
-        paymentRequestRepository.deleteByFriendId(friendId);
-        transactionRepository.deleteByFriendId(friendId);
+        webPushService.deleteByFriendId(friendId);
+        paymentRequestService.deleteByFriendId(friendId);
+        transactionService.deleteByFriendId(friendId);
         friendRepository.delete(friend);
     }
 
@@ -203,13 +278,7 @@ public class FriendService {
         Friend saved = friendRepository.save(friend);
 
         if (delta.compareTo(BigDecimal.ZERO) != 0) {
-            Transaction tx = Transaction.builder()
-                    .friend(saved)
-                    .amount(delta)
-                    .date(LocalDateTime.now())
-                    .type(TransactionType.ADJUSTMENT)
-                    .build();
-            transactionRepository.save(tx);
+            transactionService.recordTransaction(saved, delta, TransactionType.ADJUSTMENT, LocalDateTime.now());
         }
 
         return saved;
@@ -224,9 +293,6 @@ public class FriendService {
 
     @Transactional(readOnly = true)
     public List<Transaction> getRecentTransactions(Long friendId, int limit) {
-        if (limit <= 5) {
-            return transactionRepository.findTop5ByFriendIdOrderByDateDesc(friendId);
-        }
-        return transactionRepository.findTop20ByFriendIdOrderByDateDesc(friendId);
+        return transactionService.getRecentTransactions(friendId, limit);
     }
 }

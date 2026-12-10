@@ -91,6 +91,11 @@ public class WebPushService {
         }
     }
 
+    @Transactional
+    public void deleteByFriendId(Long friendId) {
+        pushSubscriptionRepository.deleteByFriendId(friendId);
+    }
+
     @Transactional(readOnly = true)
     public boolean hasSubscription(Long friendId) {
         return pushSubscriptionRepository.existsByFriendId(friendId);

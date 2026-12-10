@@ -14,7 +14,6 @@ telegram:
     admin-id: 100001
 
 app:
-  base-url: http://localhost:8080
   spotify:
     monthly-fee: 3.50
   webpush:

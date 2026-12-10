@@ -22,8 +22,7 @@ public interface PaymentRequestRepository extends JpaRepository<PaymentRequest, 
     @EntityGraph(attributePaths = "friend")
     List<PaymentRequest> findByFriendIdAndStatusOrderByCreatedAtDesc(Long friendId, PaymentRequestStatus status);
 
-    @EntityGraph(attributePaths = "friend")
-    List<PaymentRequest> findTop10ByFriendIdOrderByCreatedAtDesc(Long friendId);
+    long countByFriendIdAndStatus(Long friendId, PaymentRequestStatus status);
 
     void deleteByFriendId(Long friendId);
 }

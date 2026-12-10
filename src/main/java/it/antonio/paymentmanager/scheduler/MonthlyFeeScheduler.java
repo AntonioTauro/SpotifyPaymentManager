@@ -1,11 +1,10 @@
 package it.antonio.paymentmanager.scheduler;
 
 import it.antonio.paymentmanager.entity.Friend;
-import it.antonio.paymentmanager.entity.Transaction;
 import it.antonio.paymentmanager.entity.TransactionType;
-import it.antonio.paymentmanager.repository.FriendRepository;
-import it.antonio.paymentmanager.repository.TransactionRepository;
+import it.antonio.paymentmanager.service.FriendService;
 import it.antonio.paymentmanager.service.NotificationService;
+import it.antonio.paymentmanager.service.TransactionService;
 import lombok.RequiredArgsConstructor;
 import lombok.extern.slf4j.Slf4j;
 import org.springframework.beans.factory.annotation.Value;
@@ -25,8 +24,8 @@ import java.util.List;
 public class MonthlyFeeScheduler {
     private static final ZoneId ROME_ZONE = ZoneId.of("Europe/Rome");
 
-    private final TransactionRepository transactionRepository;
-    private final FriendRepository friendRepository;
+    private final FriendService friendService;
+    private final TransactionService transactionService;
     private final NotificationService notificationService;
 
     @Value("${app.spotify.monthly-fee}")
@@ -46,7 +45,7 @@ public class MonthlyFeeScheduler {
     @Transactional
     public MonthlyFeeRunResult processMonthlyFeeIdempotent() {
         String currentMonth = YearMonth.now(ROME_ZONE).toString();
-        List<Friend> activeFriends = friendRepository.findByActiveTrue();
+        List<Friend> activeFriends = friendService.getActiveFriends();
 
         int charged = 0;
         int skipped = 0;
@@ -60,25 +59,21 @@ public class MonthlyFeeScheduler {
                 continue;
             }
 
-            friend.setBalance(friend.getBalance().subtract(monthlyFee));
-            friend.setLastChargedMonth(currentMonth);
-            friendRepository.save(friend);
-
-            Transaction transaction = Transaction.builder()
-                    .friend(friend)
-                    .amount(monthlyFee.negate())
-                    .date(LocalDateTime.now(ROME_ZONE))
-                    .type(TransactionType.MONTHLY_FEE)
-                    .build();
-            transactionRepository.save(transaction);
+            Friend updated = friendService.chargeMonthlyFee(friend, monthlyFee, currentMonth);
+            transactionService.recordTransaction(
+                    updated,
+                    monthlyFee.negate(),
+                    TransactionType.MONTHLY_FEE,
+                    LocalDateTime.now(ROME_ZONE)
+            );
 
             notificationService.notifyFriend(
-                    friend,
+                    updated,
                     "Quota mensile Spotify",
-                    "Addebitata la quota mensile di " + monthlyFee + "€. Saldo attuale: " + friend.getBalance() + "€."
+                    "Addebitata la quota mensile di " + monthlyFee + "€. Saldo attuale: " + updated.getBalance() + "€."
             );
             charged++;
-            log.info("Addebitata quota mensile ({}) per l'utente {}", currentMonth, friend.getName());
+            log.info("Addebitata quota mensile ({}) per l'utente {}", currentMonth, updated.getName());
         }
 
         return new MonthlyFeeRunResult(charged, skipped, currentMonth);

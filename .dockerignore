@@ -1,0 +1,10 @@
+.git
+.gitignore
+.idea
+*.iml
+*.db
+target/
+.env
+src/main/resources/application-local.yml
+src/main/resources/application-local.yaml
+HELP.md

@@ -1,6 +1,7 @@
 package it.antonio.paymentmanager.entity;
 
 public enum TransactionType {
-    MONTHLY_FEE,        //monthly fee (€ 3,50)
-    PAYMENT             //payment received that will decrease the debt
+    MONTHLY_FEE,        // Quota mensile addebitata
+    PAYMENT,            // Pagamento ricevuto che riduce il debito
+    ADJUSTMENT          // Rettifica manuale del saldo (/set o saldo iniziale)
 }

@@ -11,7 +11,11 @@ import java.util.Optional;
 @Repository
 public interface FriendRepository extends JpaRepository<Friend, Long> {
     Optional<Friend> findByTelegramUserId(Long telegramUserId);
+    Optional<Friend> findByAccessToken(String accessToken);
     List<Friend> findByActiveTrue();
     List<Friend> findByBalanceLessThan(BigDecimal amount);
     Optional<Friend> findByName(String name);
+    Optional<Friend> findByNameIgnoreCase(String name);
+    List<Friend> findByAdminTrue();
+    List<Friend> findAllByOrderByAdminDescNameAsc();
 }

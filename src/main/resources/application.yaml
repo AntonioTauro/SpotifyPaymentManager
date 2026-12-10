@@ -1,27 +1,38 @@
 spring:
   application:
     name: spotify-payment-manager
-  profiles:
-    active: local
+  config:
+    import: optional:file:.env[.properties]
 
   datasource:
-    url: jdbc:sqlite:spotify_debt.db
-    driver-class-name: org.sqlite.JDBC
+    url: ${SPRING_DATASOURCE_URL:jdbc:postgresql://${PGHOST:localhost}/${PGDATABASE:neondb}?sslmode=require}
+    username: ${SPRING_DATASOURCE_USERNAME:${PGUSER:postgres}}
+    password: ${SPRING_DATASOURCE_PASSWORD:${PGPASSWORD:postgres}}
+    driver-class-name: org.postgresql.Driver
 
   jpa:
-    database-platform: org.hibernate.community.dialect.SQLiteDialect
     hibernate:
       ddl-auto: update
+    open-in-view: false
 
 app:
+  base-url: ${APP_BASE_URL:http://localhost:8080}
+  admin:
+    name: ${APP_ADMIN_NAME:Antonio}
+    password: ${APP_ADMIN_PASSWORD:admin123}
   spotify:
-    monthly-fee: 3.50
-    cron-schedule: "0 0 9 6 * ?"
+    monthly-fee: ${APP_MONTHLY_FEE:3.50}
+    cron-schedule: "${APP_CRON_SCHEDULE:0 0 9 6,16,26 * ?}"
   payment:
-    info: "Puoi inviare la quota via postepay o intesa san paolo. Se vuoi pagare con un altro metodo, contatta Antonio."
+    info: "${APP_PAYMENT_INFO:Puoi inviare la quota via postepay o intesa san paolo. Se vuoi pagare con un altro metodo, contatta Antonio.}"
+  webpush:
+    public-key: ${VAPID_PUBLIC_KEY:}
+    private-key: ${VAPID_PRIVATE_KEY:}
+    subject: ${VAPID_SUBJECT:mailto:admin@spotipay.local}
 
 telegram:
   bot:
+    enabled: ${TELEGRAM_BOT_ENABLED:true}
     username: ${TELEGRAM_BOT_USERNAME:YourSpotifyDebtBot}
     token: ${TELEGRAM_BOT_TOKEN:your_bot_token_here}
-    admin-id: ${TELEGRAM_ADMIN_ID:000000000}
+    admin-id: ${TELEGRAM_ADMIN_ID:0}
